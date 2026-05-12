@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>启炎物流 · 报价单比价工具</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary: #1a365d;
+            --primary-light: #2a4a7f;
+            --accent: #d4a017;
+            --bg: #f7f8fc;
+            --card: #ffffff;
+            --text: #1a202c;
+            --text-light: #718096;
+            --border: #e2e8f0;
+            --success: #38a169;
+            --danger: #e53e3e;
+            --warning: #dd6b20;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+        }
+        .header {
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: white;
+            padding: 20px 30px;
+            text-align: center;
+        }
+        .header h1 { font-size: 24px; font-weight: 700; }
+        .header p { opacity: 0.85; font-size: 14px; margin-top: 4px; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+        /* 上传区域 */
+        .upload-section {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        .upload-section h2 {
+            font-size: 18px;
+            margin-bottom: 16px;
+            color: var(--primary);
+        }
+        .drop-zone {
+            border: 2px dashed var(--border);
+            border-radius: 8px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #fafbfe;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: var(--accent);
+            background: #fffdf5;
+        }
+        .drop-zone-icon { font-size: 48px; margin-bottom: 12px; }
+        .drop-zone-text { color: var(--text-light); font-size: 14px; }
+        .drop-zone-text strong { color: var(--primary); }
+
+        /* 文件列表 */
+        .file-list { margin-top: 16px; }
+        .file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 16px;
+            background: #f7fafc;
+            border-radius: 6px;
+            margin-bottom: 6px;
+            font-size: 14px;
+        }
+        .file-item .file-info { display: flex; align-items: center; gap: 8px; }
+        .file-item .file-name { font-weight: 500; }
+        .file-item .file-meta { color: var(--text-light); font-size: 12px; }
+        .file-item .remove-btn {
+            background: none; border: none; color: var(--danger);
+            cursor: pointer; font-size: 16px; padding: 4px 8px;
+        }
+        .carrier-tag {
+            display: inline-block;
+            background: var(--primary);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            margin-left: 8px;
+        }
+        .carrier-input {
+            border: 1px solid var(--border);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            width: 120px;
+            margin-left: 8px;
+        }
+
+        /* 配置区域 */
+        .config-section {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 24px 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        .config-section h2 { font-size: 18px; margin-bottom: 12px; color: var(--primary); }
+        .config-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 12px;
+        }
+        .config-item label { display: block; font-size: 13px; color: var(--text-light); margin-bottom: 4px; }
+        .config-item select, .config-item input {
+            width: 100%; padding: 8px 12px; border: 1px solid var(--border);
+            border-radius: 6px; font-size: 14px;
+        }
+
+        /* 操作按钮 */
+        .action-bar {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            padding: 10px 24px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-light); }
+        .btn-accent { background: var(--accent); color: white; }
+        .btn-accent:hover { background: #c4940f; }
+        .btn-outline { background: white; color: var(--primary); border: 1px solid var(--border); }
+        .btn-outline:hover { background: #f7fafc; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* 结果区域 */
+        .result-section {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 24px 30px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            display: none;
+        }
+        .result-section.show { display: block; }
+        .result-section h2 { font-size: 18px; margin-bottom: 16px; color: var(--primary); }
+
+        /* 结果表格 */
+        .result-table-wrapper { overflow-x: auto; }
+        .result-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .result-table th {
+            background: var(--primary);
+            color: white;
+            padding: 10px 12px;
+            text-align: center;
+            font-weight: 600;
+            white-space: nowrap;
+            position: sticky;
+            top: 0;
+        }
+        .result-table td {
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border);
+            text-align: center;
+        }
+        .result-table tr:hover td { background: #f0f4ff; }
+        .result-table .country-col {
+            text-align: left;
+            font-weight: 600;
+            background: #f7fafc;
+            min-width: 100px;
+        }
+        .best-price { color: var(--success); font-weight: 700; }
+        .no-price { color: #cbd5e0; font-style: italic; }
+        .price-detail { font-size: 11px; color: var(--text-light); }
+
+        /* 统计卡片 */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: var(--card);
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            border-left: 4px solid var(--accent);
+        }
+        .stat-card .stat-value { font-size: 28px; font-weight: 700; color: var(--primary); }
+        .stat-card .stat-label { font-size: 12px; color: var(--text-light); margin-top: 4px; }
+
+        /* 列映射弹窗 */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .modal h3 { font-size: 18px; margin-bottom: 16px; color: var(--primary); }
+        .modal .mapping-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+        .modal .mapping-row label {
+            min-width: 80px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        .modal .mapping-row select {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 24px;
+            border-radius: 8px;
+            color: white;
+            font-size: 14px;
+            z-index: 2000;
+            transform: translateX(120%);
+            transition: transform 0.3s;
+        }
+        .toast.show { transform: translateX(0); }
+        .toast.success { background: var(--success); }
+        .toast.error { background: var(--danger); }
+        .toast.info { background: var(--primary); }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .container { padding: 12px; }
+            .header h1 { font-size: 20px; }
+            .upload-section, .config-section, .result-section { padding: 16px; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        /* 渠道标签颜色 */
+        .channel-air { color: #3182ce; }
+        .channel-sea { color: #38a169; }
+        .channel-truck { color: #dd6b20; }
+        .channel-oversize { color: #805ad5; }
+
+        .loading { display: inline-block; width: 16px; height: 16px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: spin 0.6s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📦 启炎物流 · 报价单比价工具</h1>
+        <p>多庄家报价自动对比 · 四渠道最低价一目了然</p>
+    </div>
+
+    <div class="container">
+        <!-- 上传区域 -->
+        <div class="upload-section">
+            <h2>📁 上传报价单</h2>
+            <div class="drop-zone" id="dropZone">
+                <div class="drop-zone-icon">📄</div>
+                <div class="drop-zone-text">
+                    拖拽 WPS/Excel 文件到这里，或 <strong>点击选择文件</strong><br>
+                    <small>支持 .xlsx .xls .csv 格式，可同时上传多份报价单</small>
+                </div>
+                <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.csv" style="display:none">
+            </div>
+            <div class="file-list" id="fileList"></div>
+        </div>
+
+        <!-- 配置区域 -->
+        <div class="config-section">
+            <h2>⚙️ 列映射配置</h2>
+            <p style="font-size:13px;color:var(--text-light);margin-bottom:12px;">
+                上传文件后，系统自动识别列名。如识别不准确，可手动调整。
+            </p>
+            <div class="config-grid">
+                <div class="config-item">
+                    <label>国家/地区列</label>
+                    <select id="colCountry"><option value="">-- 上传文件后选择 --</option></select>
+                </div>
+                <div class="config-item">
+                    <label>渠道列</label>
+                    <select id="colChannel"><option value="">-- 上传文件后选择 --</option></select>
+                </div>
+                <div class="config-item">
+                    <label>价格列</label>
+                    <select id="colPrice"><option value="">-- 上传文件后选择 --</option></select>
+                </div>
+                <div class="config-item">
+                    <label>计费单位列（可选）</label>
+                    <select id="colUnit"><option value="">-- 上传文件后选择 --</option></select>
+                </div>
+                <div class="config-item">
+                    <label>备注列（可选）</label>
+                    <select id="colRemark"><option value="">-- 上传文件后选择 --</option></select>
+                </div>
+            </div>
+        </div>
+
+        <!-- 操作按钮 -->
+        <div class="action-bar">
+            <button class="btn btn-primary" id="btnCompare" disabled onclick="runComparison()">
+                🔍 开始比价
+            </button>
+            <button class="btn btn-accent" id="btnExportMD" disabled onclick="exportMarkdown()">
+                📝 导出 Markdown 报表
+            </button>
+            <button class="btn btn-outline" id="btnExportExcel" disabled onclick="exportExcel()">
+                📊 导出 Excel
+            </button>
+            <button class="btn btn-outline" onclick="clearAll()">
+                🗑️ 清空重来
+            </button>
+        </div>
+
+        <!-- 结果区域 -->
+        <div class="result-section" id="resultSection">
+            <h2>📊 比价结果</h2>
+            <div class="stats-grid" id="statsGrid"></div>
+            <div class="result-table-wrapper">
+                <table class="result-table" id="resultTable">
+                    <thead><tr id="tableHeader"></tr></thead>
+                    <tbody id="tableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+    // ===== 全局状态 =====
+    const state = {
+        files: [],          // { name, carrier, data, sheets, workbook }
+        columns: [],        // 所有列名（合并去重）
+        comparisonResult: null
+    };
+
+    // ===== 渠道关键词映射 =====
+    const CHANNEL_KEYWORDS = {
+        '空运': ['空运', '空', 'air', 'AIR', 'Air', '航班', '空派', '空卡'],
+        '海运': ['海运', '海', 'sea', 'SEA', 'Sea', '船', '海运普货', '海派', '海运小包'],
+        '卡航': ['卡航', '卡', 'truck', 'TRUCK', 'Truck', '卡车', '中欧卡航', '铁卡', '铁路'],
+        '海运超大件': ['超大件', '超大', '超长', '超重', 'oversize', '大件', '超大件海运']
+    };
+
+    // ===== 国家名称常见变体 =====
+    const COUNTRY_ALIASES = {
+        '美国': ['美国', '美利坚', 'USA', 'US', 'United States'],
+        '加拿大': ['加拿大', 'Canada', 'CA'],
+        '英国': ['英国', 'UK', 'United Kingdom', 'England'],
+        '德国': ['德国', 'Germany', 'DE'],
+        '法国': ['法国', 'France', 'FR'],
+        '意大利': ['意大利', 'Italy', 'IT'],
+        '西班牙': ['西班牙', 'Spain', 'ES'],
+        '荷兰': ['荷兰', 'Netherlands', 'NL'],
+        '比利时': ['比利时', 'Belgium', 'BE'],
+        '澳大利亚': ['澳大利亚', '澳洲', 'Australia', 'AU'],
+        '新西兰': ['新西兰', 'New Zealand', 'NZ'],
+        '日本': ['日本', 'Japan', 'JP'],
+        '韩国': ['韩国', '南韩', 'Korea', 'KR', 'South Korea'],
+        '新加坡': ['新加坡', 'Singapore', 'SG'],
+        '马来西亚': ['马来西亚', 'Malaysia', 'MY'],
+        '泰国': ['泰国', 'Thailand', 'TH'],
+        '越南': ['越南', 'Vietnam', 'VN'],
+        '菲律宾': ['菲律宾', 'Philippines', 'PH'],
+        '印尼': ['印尼', '印度尼西亚', 'Indonesia', 'ID'],
+        '印度': ['印度', 'India', 'IN'],
+        '俄罗斯': ['俄罗斯', 'Russia', 'RU', '俄'],
+        '巴西': ['巴西', 'Brazil', 'BR'],
+        '墨西哥': ['墨西哥', 'Mexico', 'MX'],
+        '阿联酋': ['阿联酋', '迪拜', 'UAE', 'Dubai', 'AE'],
+        '沙特': ['沙特', '沙特阿拉伯', 'Saudi Arabia', 'SA'],
+        '南非': ['南非', 'South Africa', 'ZA'],
+        '土耳其': ['土耳其', 'Turkey', 'TR'],
+        '波兰': ['波兰', 'Poland', 'PL'],
+        '捷克': ['捷克', 'Czech', 'CZ'],
+        '匈牙利': ['匈牙利', 'Hungary', 'HU'],
+        '瑞典': ['瑞典', 'Sweden', 'SE'],
+        '挪威': ['挪威', 'Norway', 'NO'],
+        '丹麦': ['丹麦', 'Denmark', 'DK'],
+        '芬兰': ['芬兰', 'Finland', 'FI'],
+        '瑞士': ['瑞士', 'Switzerland', 'CH'],
+        '奥地利': ['奥地利', 'Austria', 'AT'],
+        '爱尔兰': ['爱尔兰', 'Ireland', 'IE'],
+        '葡萄牙': ['葡萄牙', 'Portugal', 'PT'],
+        '希腊': ['希腊', 'Greece', 'GR'],
+        '智利': ['智利', 'Chile', 'CL'],
+        '哥伦比亚': ['哥伦比亚', 'Colombia', 'CO'],
+        '秘鲁': ['秘鲁', 'Peru', 'PE'],
+        '阿根廷': ['阿根廷', 'Argentina', 'AR'],
+        '埃及': ['埃及', 'Egypt', 'EG'],
+        '尼日利亚': ['尼日利亚', 'Nigeria', 'NG'],
+        '肯尼亚': ['肯尼亚', 'Kenya', 'KE'],
+        '以色列': ['以色列', 'Israel', 'IL'],
+        '巴基斯坦': ['巴基斯坦', 'Pakistan', 'PK'],
+        '孟加拉': ['孟加拉', 'Bangladesh', 'BD'],
+        '斯里兰卡': ['斯里兰卡', 'Sri Lanka', 'LK']
+    };
+
+    // ===== 文件上传处理 =====
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileList = document.getElementById('fileList');
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        handleFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+    function handleFiles(files) {
+        Array.from(files).forEach(file => {
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.SheetNames[0];
+                    const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { defval: '' });
+
+                    if (jsonData.length === 0) {
+                        showToast('文件 ' + file.name + ' 没有数据', 'error');
+                        return;
+                    }
+
+                    const carrierName = file.name.replace(/\.(xlsx|xls|csv)$/i, '');
+                    state.files.push({
+                        name: file.name,
+                        carrier: carrierName,
+                        workbook: workbook,
+                        sheets: workbook.SheetNames,
+                        data: jsonData
+                    });
+
+                    renderFileList();
+                    updateColumnSelectors();
+                    showToast('已加载: ' + file.name + ' (' + jsonData.length + ' 行)', 'success');
+                } catch (err) {
+                    showToast('解析失败: ' + file.name + ' - ' + err.message, 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    function renderFileList() {
+        fileList.innerHTML = state.files.map((f, i) => `
+            <div class="file-item">
+                <div class="file-info">
+                    <span>📄</span>
+                    <span class="file-name">${f.name}</span>
+                    <span class="file-meta">${f.data.length} 行 · ${f.sheets.length} 个工作表</span>
+                </div>
+                <div>
+                    <span class="carrier-tag">庄家名</span>
+                    <input class="carrier-input" value="${f.carrier}" onchange="state.files[${i}].carrier=this.value" placeholder="输入庄家名称">
+                </div>
+                <button class="remove-btn" onclick="removeFile(${i})">✕</button>
+            </div>
+        `).join('');
+
+        document.getElementById('btnCompare').disabled = state.files.length < 2;
+    }
+
+    function removeFile(index) {
+        state.files.splice(index, 1);
+        renderFileList();
+        updateColumnSelectors();
+    }
+
+    // ===== 列映射 =====
+    function updateColumnSelectors() {
+        const allCols = new Set();
+        state.files.forEach(f => {
+            if (f.data.length > 0) {
+                Object.keys(f.data[0]).forEach(k => allCols.add(k));
+            }
+        });
+        state.columns = Array.from(allCols);
+
+        const selectors = ['colCountry', 'colChannel', 'colPrice', 'colUnit', 'colRemark'];
+        const autoDetect = {
+            colCountry: ['国家', '目的地', '目的国', 'country', 'Country', '目的港', '目的地国家'],
+            colChannel: ['渠道', '运输方式', '服务类型', 'channel', 'Channel', '类型', '方式'],
+            colPrice: ['价格', '运费', '报价', '单价', 'price', 'Price', '费率', '报价/kg', '单价/kg', '价格/kg'],
+            colUnit: ['单位', '计费单位', 'unit', 'Unit'],
+            colRemark: ['备注', '说明', 'remark', 'Remark', 'Note', 'note']
+        };
+
+        selectors.forEach(id => {
+            const sel = document.getElementById(id);
+            const current = sel.value;
+            sel.innerHTML = '<option value="">-- 自动检测 --</option>';
+            state.columns.forEach(col => {
+                const opt = document.createElement('option');
+                opt.value = col;
+                opt.textContent = col;
+                sel.appendChild(opt);
+            });
+
+            // 自动检测
+            const detected = autoDetect[id] || [];
+            const match = state.columns.find(c => detected.some(d => c.toLowerCase().includes(d.toLowerCase())));
+            if (match) sel.value = match;
+            else if (current && state.columns.includes(current)) sel.value = current;
+        });
+    }
+
+    function getColumnName(selectId) {
+        const sel = document.getElementById(selectId);
+        return sel.value || '';
+    }
+
+    // ===== 核心比价逻辑 =====
+    function runComparison() {
+        if (state.files.length < 2) {
+            showToast('请至少上传2份报价单', 'error');
+            return;
+        }
+
+        const colCountry = getColumnName('colCountry');
+        const colChannel = getColumnName('colChannel');
+        const colPrice = getColumnName('colPrice');
+        const colUnit = getColumnName('colUnit');
+        const colRemark = getColumnName('colRemark');
+
+        if (!colCountry || !colPrice) {
+            showToast('请至少配置"国家"和"价格"列', 'error');
+            return;
+        }
+
+        // 收集所有报价数据
+        const allQuotes = [];
+
+        state.files.forEach(file => {
+            file.data.forEach(row => {
+                const rawCountry = String(row[colCountry] || '').trim();
+                const rawPrice = row[colPrice];
+                const rawChannel = colChannel ? String(row[colChannel] || '').trim() : '';
+                const rawUnit = colUnit ? String(row[colUnit] || '').trim() : 'kg';
+                const rawRemark = colRemark ? String(row[colRemark] || '').trim() : '';
+
+                if (!rawCountry || rawPrice === '' || rawPrice === null || rawPrice === undefined) return;
+
+                const price = parseFloat(rawPrice);
+                if (isNaN(price) || price <= 0) return;
+
+                // 标准化国家名
+                const country = normalizeCountry(rawCountry);
+
+                // 判断渠道
+                const channels = detectChannel(rawCountry + ' ' + rawChannel + ' ' + rawRemark);
+
+                channels.forEach(channel => {
+                    allQuotes.push({
+                        country,
+                        channel,
+                        price,
+                        unit: rawUnit || '/kg',
+                        carrier: file.carrier,
+                        source: file.name,
+                        remark: rawRemark
+                    });
+                });
+
+                // 如果没检测到渠道，归入"未分类"
+                if (channels.length === 0) {
+                    allQuotes.push({
+                        country,
+                        channel: '未分类',
+                        price,
+                        unit: rawUnit || '/kg',
+                        carrier: file.carrier,
+                        source: file.name,
+                        remark: rawChannel + ' ' + rawRemark
+                    });
+                }
+            });
+        });
+
+        // 如果没有渠道列，尝试按工作表名或文件名识别渠道
+        if (!colChannel) {
+            state.files.forEach(file => {
+                const fileChannel = detectChannel(file.carrier + ' ' + file.sheets.join(' '));
+                if (fileChannel.length > 0) {
+                    allQuotes
+                        .filter(q => q.source === file.name && q.channel === '未分类')
+                        .forEach(q => q.channel = fileChannel[0]);
+                }
+            });
+        }
+
+        // 按国家+渠道分组，找最低价
+        const grouped = {};
+        const allCountries = new Set();
+        const allChannels = new Set();
+
+        allQuotes.forEach(q => {
+            allCountries.add(q.country);
+            allChannels.add(q.channel);
+            const key = q.country + '||' + q.channel;
+            if (!grouped[key]) grouped[key] = [];
+            grouped[key].push(q);
+        });
+
+        // 对每个分组找最低价
+        const result = {};
+        Object.keys(grouped).forEach(key => {
+            const quotes = grouped[key];
+            quotes.sort((a, b) => a.price - b.price);
+            result[key] = {
+                best: quotes[0],
+                all: quotes
+            };
+        });
+
+        state.comparisonResult = {
+            result,
+            allCountries: Array.from(allCountries).sort(),
+            allChannels: Array.from(allChannels),
+            totalQuotes: allQuotes.length
+        };
+
+        renderResult();
+        showToast('比价完成！共 ' + allQuotes.length + ' 条报价', 'success');
+    }
+
+    function normalizeCountry(raw) {
+        // 去除常见前后缀
+        let s = raw.replace(/[直达→\-—]/g, '').trim();
+
+        // 匹配已知国家
+        for (const [std, aliases] of Object.entries(COUNTRY_ALIASES)) {
+            for (const alias of aliases) {
+                if (s.includes(alias) || s.toLowerCase() === alias.toLowerCase()) {
+                    return std;
+                }
+            }
+        }
+
+        // 无法识别则返回原文（清理后）
+        return s;
+    }
+
+    function detectChannel(text) {
+        const channels = [];
+        const t = ' ' + text + ' ';
+
+        for (const [channel, keywords] of Object.entries(CHANNEL_KEYWORDS)) {
+            for (const kw of keywords) {
+                if (t.includes(kw)) {
+                    if (!channels.includes(channel)) channels.push(channel);
+                    break;
+                }
+            }
+        }
+
+        return channels;
+    }
+
+    // ===== 渲染结果 =====
+    function renderResult() {
+        const { result, allCountries, allChannels, totalQuotes } = state.comparisonResult;
+        const section = document.getElementById('resultSection');
+        section.classList.add('show');
+
+        // 定义渠道顺序
+        const channelOrder = ['空运', '海运', '卡航', '海运超大件', '未分类'];
+        const channels = channelOrder.filter(c => allChannels.includes(c));
+        // 添加未在预定义顺序中的渠道
+        allChannels.forEach(c => { if (!channels.includes(c)) channels.push(c); });
+
+        // 统计卡片
+        const statsGrid = document.getElementById('statsGrid');
+        const bestCount = Object.values(result).filter(r => r.all.length > 1).length;
+        statsGrid.innerHTML = `
+            <div class="stat-card"><div class="stat-value">${state.files.length}</div><div class="stat-label">报价单数量</div></div>
+            <div class="stat-card"><div class="stat-value">${allCountries.length}</div><div class="stat-label">覆盖国家/地区</div></div>
+            <div class="stat-card"><div class="stat-value">${channels.length}</div><div class="stat-label">运输渠道</div></div>
+            <div class="stat-card"><div class="stat-value">${totalQuotes}</div><div class="stat-label">总报价条目</div></div>
+        `;
+
+        // 表头
+        const headerRow = document.getElementById('tableHeader');
+        headerRow.innerHTML = '<th>国家/地区</th>' + channels.map(ch =>
+            `<th class="channel-${getChannelClass(ch)}">${ch}</th>`
+        ).join('');
+
+        // 表体
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = allCountries.map(country => {
+            const cells = channels.map(channel => {
+                const key = country + '||' + channel;
+                const entry = result[key];
+                if (!entry) {
+                    return '<td class="no-price">无</td>';
+                }
+                const best = entry.best;
+                const hasMultiple = entry.all.length > 1;
+                const secondPrice = hasMultiple ? entry.all[1].price : null;
+                const savings = hasMultiple ? ((secondPrice - best.price) / secondPrice * 100).toFixed(1) : 0;
+
+                return `<td>
+                    <span class="best-price">${best.price}</span><span style="font-size:11px;color:var(--text-light)">${best.unit}</span>
+                    ${hasMultiple ? `<br><span class="price-detail">来自: ${best.carrier} · 省${savings}%</span>` : `<br><span class="price-detail">来自: ${best.carrier}</span>`}
+                    ${entry.all.length > 1 ? `<br><span class="price-detail" title="${entry.all.map(q=>q.carrier+':'+q.price).join(' | ')}">共${entry.all.length}家报价</span>` : ''}
+                </td>`;
+            }).join('');
+            return `<tr><td class="country-col">${country}</td>${cells}</tr>`;
+        }).join('');
+
+        // 启用导出按钮
+        document.getElementById('btnExportMD').disabled = false;
+        document.getElementById('btnExportExcel').disabled = false;
+    }
+
+    function getChannelClass(channel) {
+        const map = { '空运': 'air', '海运': 'sea', '卡航': 'truck', '海运超大件': 'oversize' };
+        return map[channel] || 'air';
+    }
+
+    // ===== 导出 Markdown =====
+    function exportMarkdown() {
+        if (!state.comparisonResult) return;
+        const { result, allCountries, allChannels } = state.comparisonResult;
+
+        const channelOrder = ['空运', '海运', '卡航', '海运超大件', '未分类'];
+        const channels = channelOrder.filter(c => allChannels.includes(c));
+        allChannels.forEach(c => { if (!channels.includes(c)) channels.push(c); });
+
+        const now = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+        let md = `# 启炎物流 · 报价单比价报告\n\n`;
+        md += `> 生成时间：${now}\n`;
+        md += `> 报价单数量：${state.files.length} 份 | 庄家：${state.files.map(f => f.carrier).join('、')}\n\n`;
+        md += `---\n\n`;
+
+        // 按渠道分别输出
+        channels.forEach(channel => {
+            md += `## ${channel}\n\n`;
+            md += `| 国家/地区 | 最低价 | 庄家 | 单位 | 所有报价 |\n`;
+            md += `|-----------|--------|------|------|----------|\n`;
+
+            allCountries.forEach(country => {
+                const key = country + '||' + channel;
+                const entry = result[key];
+                if (!entry) {
+                    md += `| ${country} | 无 | - | - | - |\n`;
+                } else {
+                    const best = entry.best;
+                    const allPrices = entry.all.map(q => `${q.carrier}:${q.price}`).join('、');
+                    md += `| ${country} | **${best.price}** | ${best.carrier} | ${best.unit} | ${allPrices} |\n`;
+                }
+            });
+            md += `\n`;
+        });
+
+        md += `---\n\n*由启炎物流报价单比价工具自动生成*\n`;
+
+        downloadFile(md, '比价报告_' + getDateStr() + '.md', 'text/markdown');
+        showToast('Markdown 报表已导出', 'success');
+    }
+
+    // ===== 导出 Excel =====
+    function exportExcel() {
+        if (!state.comparisonResult) return;
+        const { result, allCountries, allChannels } = state.comparisonResult;
+
+        const channelOrder = ['空运', '海运', '卡航', '海运超大件', '未分类'];
+        const channels = channelOrder.filter(c => allChannels.includes(c));
+        allChannels.forEach(c => { if (!channels.includes(c)) channels.push(c); });
+
+        // 每个渠道一个 sheet
+        const wb = XLSX.utils.book_new();
+
+        channels.forEach(channel => {
+            const rows = allCountries.map(country => {
+                const key = country + '||' + channel;
+                const entry = result[key];
+                if (!entry) {
+                    return { '国家/地区': country, '最低价': '无', '庄家': '-', '单位': '-', '其他报价': '-' };
+                }
+                const best = entry.best;
+                const allPrices = entry.all.slice(1).map(q => `${q.carrier}:${q.price}`).join('、');
+                return {
+                    '国家/地区': country,
+                    '最低价': best.price,
+                    '庄家': best.carrier,
+                    '单位': best.unit,
+                    '其他报价': allPrices || '-'
+                };
+            });
+            const ws = XLSX.utils.json_to_sheet(rows);
+            XLSX.utils.book_append_sheet(wb, ws, channel);
+        });
+
+        // 汇总 sheet
+        const summaryRows = allCountries.map(country => {
+            const row = { '国家/地区': country };
+            channels.forEach(ch => {
+                const key = country + '||' + ch;
+                const entry = result[key];
+                if (!entry) {
+                    row[ch + ' 最低价'] = '无';
+                    row[ch + ' 庄家'] = '-';
+                } else {
+                    row[ch + ' 最低价'] = entry.best.price;
+                    row[ch + ' 庄家'] = entry.best.carrier;
+                }
+            });
+            return row;
+        });
+        const summaryWs = XLSX.utils.json_to_sheet(summaryRows);
+        XLSX.utils.book_append_sheet(wb, summaryWs, '汇总');
+
+        XLSX.writeFile(wb, '比价报告_' + getDateStr() + '.xlsx');
+        showToast('Excel 报表已导出', 'success');
+    }
+
+    // ===== 清空 =====
+    function clearAll() {
+        state.files = [];
+        state.columns = [];
+        state.comparisonResult = null;
+        renderFileList();
+        updateColumnSelectors();
+        document.getElementById('resultSection').classList.remove('show');
+        document.getElementById('btnCompare').disabled = true;
+        document.getElementById('btnExportMD').disabled = true;
+        document.getElementById('btnExportExcel').disabled = true;
+        showToast('已清空所有数据', 'info');
+    }
+
+    // ===== 工具函数 =====
+    function showToast(msg, type = 'info') {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.className = 'toast ' + type;
+        setTimeout(() => toast.classList.add('show'), 10);
+        setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    function downloadFile(content, filename, mimeType) {
+        const blob = new Blob(['\ufeff' + content], { type: mimeType + ';charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a); URL.revokeObjectURL(url);
+    }
+
+    function getDateStr() {
+        const d = new Date();
+        return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+    </script>
+</body>
+</html>
